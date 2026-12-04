@@ -18,7 +18,7 @@ class ProductListCreateAPIView(APIView):
     # CREATE PRODUCT
     def post(self, request, format=None):
 
-        required_fields = ["product_name", "quantity", "mrp", "price"]
+        required_fields = ["product_name", "quantity", "mrp", "price", "category"]
 
         for field in required_fields:
             if field not in request.data:
@@ -31,6 +31,12 @@ class ProductListCreateAPIView(APIView):
         if not isinstance(product_name, str) or not product_name.strip():
             return CustomResponse.error(
                 message="Product name cannot be empty"
+            )
+        category = request.data.get("category")
+
+        if category not in ["SKIN", "HAIR"]:
+            return CustomResponse.error(
+                message="Category must be SKIN or HAIR"
             )
 
         description = request.data.get("description")
@@ -68,6 +74,7 @@ class ProductListCreateAPIView(APIView):
 
         product = Product(
             product_name=product_name.strip(),
+            category=category,
             description=description,
             quantity=quantity,
             mrp=mrp,
@@ -98,6 +105,7 @@ class ProductListCreateAPIView(APIView):
         return {
             "id": str(product.id),
             "product_name": product.product_name,
+            "category": product.category,
             "description": product.description,
             "quantity": product.quantity,
             "mrp": str(product.mrp),
@@ -250,6 +258,7 @@ class ProductDetailAPIView(APIView):
 
         allowed_fields = {
             "product_name",
+            "category",
             "description",
             "quantity",
             "mrp",
@@ -270,6 +279,7 @@ class ProductDetailAPIView(APIView):
         if not partial:
             required_fields = {
                 "product_name",
+                "category",
                 "quantity",
                 "mrp",
                 "price",
@@ -292,6 +302,13 @@ class ProductDetailAPIView(APIView):
                     )
 
                 value = value.strip()
+
+            elif field == "category":
+
+                if value not in ["SKIN", "HAIR"]:
+                    return CustomResponse.error(
+                        message="Category must be SKIN or HAIR"
+                    )
 
             elif field == "quantity":
                 try:

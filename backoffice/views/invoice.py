@@ -251,7 +251,6 @@ class InvoiceListCreateAPIView(APIView):
                 message="Active patient not found"
             )
 
-
         # OPTIONAL PATIENT VISIT VALIDATION
         patient_visit = None
 
@@ -272,7 +271,6 @@ class InvoiceListCreateAPIView(APIView):
                 return CustomResponse.error(
                     message="Selected patient visit does not belong to the selected patient"
                 )
-
 
         billing_type = request.data.get("billing_type")
 
@@ -437,6 +435,23 @@ class InvoiceListCreateAPIView(APIView):
                         item_data.get("unit_price")
                     )
 
+                # GET CATEGORY FROM SERVICE OR PRODUCT
+                if service:
+                    category = service.category
+
+                elif product:
+                    category = product.category
+
+                else:
+                    # CUSTOM CHARGE DOES NOT HAVE A CATEGORY
+                    category = None
+
+                # ENSURE SERVICE OR PRODUCT HAS A CATEGORY
+                if (service or product) and not category:
+                    raise ValueError(
+                        "Category is required for every service and product."
+                    )
+
                 if unit_price < 0:
                     raise ValueError(
                         "Unit price cannot be negative"
@@ -459,6 +474,7 @@ class InvoiceListCreateAPIView(APIView):
                     product=product,
                     item_type=item_type,
                     item_name=item_name.strip(),
+                    category=category,
                     quantity=quantity,
                     unit_price=unit_price,
                     total_price=total_price,
