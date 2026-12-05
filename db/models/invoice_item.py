@@ -37,6 +37,17 @@ class InvoiceItem(AuditModel):
         null=True
     )
 
+    class Category(models.TextChoices):
+        SKIN = "SKIN", "Skin"
+        HAIR = "HAIR", "Hair"
+
+    category = models.CharField(
+        max_length=10,
+        choices=Category.choices,
+        null=True,
+        blank=True
+    )
+
     item_type = models.CharField(
         max_length=20,
         choices=ItemType.choices

@@ -10,11 +10,22 @@ class Service(AuditModel):
         CONSULTATION = "CONSULTATION", "Consultation"
         TREATMENT = "TREATMENT", "Treatment"
 
+    class Category(models.TextChoices):
+        SKIN = "SKIN", "Skin"
+        HAIR = "HAIR", "Hair"
+
     service_name = models.CharField(max_length=150)
 
     service_type = models.CharField(
         max_length=20,
         choices=ServiceType.choices
+    )
+
+    category = models.CharField(
+        max_length=10,
+        choices=Category.choices,
+        null=True,
+        blank=True
     )
 
     description = models.TextField(

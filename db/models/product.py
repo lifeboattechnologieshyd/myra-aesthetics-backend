@@ -7,6 +7,17 @@ class Product(AuditModel):
 
     product_name = models.CharField(max_length=255)
 
+    class Category(models.TextChoices):
+        SKIN = "SKIN", "Skin"
+        HAIR = "HAIR", "Hair"
+
+    category = models.CharField(
+        max_length=10,
+        choices=Category.choices,
+        null=True,
+        blank=True
+    )
+
     description = models.TextField(
         blank=True,
         null=True

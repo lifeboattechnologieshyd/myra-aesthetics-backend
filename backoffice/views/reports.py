@@ -1,7 +1,8 @@
 
 from decimal import Decimal
 
-from django.db.models import Count, Sum
+from django.db.models import Count, Sum, Q
+from django.db.models.functions import Coalesce
 from django.db.models.functions import TruncDate, TruncMonth
 from django.core.paginator import Paginator, EmptyPage
 from django.utils import timezone
@@ -492,6 +493,10 @@ class InvoiceReportAPIView(APIView):
 # 7. PRODUCT AND SERVICE BILLING REPORT
 # --------------------------------------------------
 
+# --------------------------------------------------
+# 7. PRODUCT AND SERVICE BILLING REPORT
+# --------------------------------------------------
+
 class BillingSummaryReportAPIView(APIView):
 
     permission_classes = [IsAuthenticated]
@@ -503,6 +508,8 @@ class BillingSummaryReportAPIView(APIView):
         if error:
             return CustomResponse.error(message=error)
 
+        # Get billed service and product items only.
+        # CUSTOM invoice items are excluded.
         items = InvoiceItem.objects.filter(
             item_type__in=[
                 InvoiceItem.ItemType.CONSULTATION,
@@ -511,6 +518,7 @@ class BillingSummaryReportAPIView(APIView):
             ]
         )
 
+        # Preserve existing date filtering.
         items = apply_date_filter(
             items,
             "invoice__invoice_date",
@@ -518,37 +526,58 @@ class BillingSummaryReportAPIView(APIView):
             end_date
         )
 
-        summary = (
-            items
-            .values("item_type")
-            .annotate(
-                total_items=Count("id"),
-                total_quantity=Sum("quantity"),
-                billed_amount=Sum("total_price"),
-                gst_amount=Sum("gst_amount")
-            )
-            .order_by("item_type")
-        )
+        summary = []
 
-        item_details = (
-            items
-            .values("item_type", "item_name")
-            .annotate(
-                total_quantity=Sum("quantity"),
-                billed_amount=Sum("total_price"),
-                gst_amount=Sum("gst_amount"),
-                times_billed=Count("id")
+        overall_services_sold = 0
+        overall_products_sold = 0
+
+        # Generate separate reports for SKIN and HAIR.
+        for category in ["SKIN", "HAIR"]:
+
+            category_items = items.filter(category=category)
+
+            # Count consultation and treatment entries.
+            services_sold = category_items.filter(
+                item_type__in=[
+                    InvoiceItem.ItemType.CONSULTATION,
+                    InvoiceItem.ItemType.TREATMENT
+                ]
+            ).count()
+
+            # Sum the quantity of products sold.
+            products_sold = category_items.filter(
+                item_type=InvoiceItem.ItemType.PRODUCT
+            ).aggregate(
+                total=Sum("quantity")
+            )["total"] or 0
+
+            total_sales_count = services_sold + products_sold
+
+            summary.append({
+                "category": category,
+                "services_sold": services_sold,
+                "products_sold": products_sold,
+                "total_sales_count": total_sales_count
+            })
+
+            overall_services_sold += services_sold
+            overall_products_sold += products_sold
+
+        overall = {
+            "services_sold": overall_services_sold,
+            "products_sold": overall_products_sold,
+            "total_sales_count": (
+                overall_services_sold + overall_products_sold
             )
-            .order_by("item_type", "item_name")
-        )
+        }
 
         return CustomResponse.success(
-            message="Product and service billing report retrieved successfully.",
+            message="Product and service sales report retrieved successfully.",
             data={
                 "start_date": start_date,
                 "end_date": end_date,
-                "summary": list(summary),
-                "item_details": list(item_details)
+                "summary": summary,
+                "overall": overall
             }
         )
 

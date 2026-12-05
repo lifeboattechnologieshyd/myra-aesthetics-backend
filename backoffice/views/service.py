@@ -33,7 +33,7 @@ class ServiceListCreateAPIView(APIView):
 
     def post(self, request, format=None):
 
-        required_fields = ["service_name", "price"]
+        required_fields = ["service_name", "price", "category"]
 
         for field in required_fields:
 
@@ -41,6 +41,12 @@ class ServiceListCreateAPIView(APIView):
                 return CustomResponse.error(
                     message=f"{field} is required"
                 )
+        category = request.data.get("category")
+
+        if category not in ["SKIN", "HAIR"]:
+            return CustomResponse.error(
+                message="Category must be SKIN or HAIR"
+            )
 
         service_name = request.data.get("service_name")
         description = request.data.get("description")
@@ -97,6 +103,7 @@ class ServiceListCreateAPIView(APIView):
         # CREATE SERVICE
         service = Service(
             service_name=service_name.strip(),
+            category=category,
             service_type=FIXED_SERVICE_TYPE,
             description=description,
             price=price,
@@ -131,6 +138,7 @@ class ServiceListCreateAPIView(APIView):
         return {
             "id": str(service.id),
             "service_name": service.service_name,
+            "category": service.category,
             "service_type": FIXED_SERVICE_TYPE,
             "description": service.description,
             "price": str(service.price),
@@ -333,6 +341,7 @@ class ServiceDetailAPIView(APIView):
         # SERVICE TYPE CANNOT BE CHANGED.
         allowed_fields = {
             "service_name",
+            "category",
             "description",
             "price",
             "is_active"
@@ -370,6 +379,13 @@ class ServiceDetailAPIView(APIView):
                     )
 
                 value = value.strip()
+
+            elif field == "category":
+
+                if value not in ["SKIN", "HAIR"]:
+                    return CustomResponse.error(
+                        message="Category must be SKIN or HAIR"
+                    )
 
             # VALIDATE PRICE
             elif field == "price":
