@@ -157,7 +157,12 @@ def generate_invoice_pdf(invoice_id):
             ),
 
             # Invoice details
-            "invoice_number": invoice.invoice_number,
+            # Invoice details
+            "invoice_number": (
+                f"MYR-{invoice.serial_number:04d}"
+                if invoice.serial_number is not None
+                else invoice.invoice_number
+            ),
             "invoice_date": (
                 invoice_datetime.strftime("%d %b %Y")
                 if invoice_datetime

@@ -30,6 +30,13 @@ class Invoice(AuditModel):
         unique=True
     )
 
+    serial_number = models.PositiveBigIntegerField(
+        unique=True,
+        null=True,
+        blank=True,
+        editable=False
+    )
+
     patient = models.ForeignKey(
         Patient,
         on_delete=models.PROTECT,

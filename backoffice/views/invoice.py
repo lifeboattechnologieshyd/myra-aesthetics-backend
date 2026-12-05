@@ -1,5 +1,7 @@
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from uuid import uuid4
+from django.db import connection, transaction
+from django.db.models import Max
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -74,20 +76,35 @@ def get_gst_rate(item_type, billing_type):
 
 
 # GENERATE UNIQUE INVOICE NUMBER
-def generate_invoice_number():
+# GENERATE SEQUENTIAL INVOICE NUMBER
+def generate_invoice_number(invoice_date):
 
-    while True:
+    # Lock invoice numbering until the current transaction finishes.
+    # This prevents two simultaneous requests from getting the same number.
+    with connection.cursor() as cursor:
 
-        invoice_number = (
-            f"MYR-{timezone.localdate().strftime('%Y%m%d')}-"
-            f"{uuid4().hex[:8].upper()}"
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(74839201)"
         )
 
-        if not Invoice.objects.filter(
-            invoice_number=invoice_number
-        ).exists():
+    # Get the highest previously used serial number.
+    last_number = Invoice.objects.aggregate(
+        last_number=Max("serial_number")
+    )["last_number"] or 0
 
-            return invoice_number
+    # Generate the next serial number.
+    serial_number = last_number + 1
+
+    # Get invoice date in local timezone.
+    local_date = timezone.localtime(invoice_date)
+
+    # Generate full invoice number.
+    invoice_number = (
+        f"MYR-{local_date.strftime('%Y%m%d')}-"
+        f"{serial_number:04d}"
+    )
+
+    return serial_number, invoice_number
 
 
 # COMMON INVOICE ITEM RESPONSE
@@ -324,8 +341,14 @@ class InvoiceListCreateAPIView(APIView):
             if timezone.is_naive(invoice_date):
                 invoice_date = timezone.make_aware(invoice_date)
 
+        # Generate sequential invoice number
+        serial_number, invoice_number = generate_invoice_number(
+            invoice_date
+        )
+
         invoice = Invoice(
-            invoice_number=generate_invoice_number(),
+            serial_number=serial_number,
+            invoice_number=invoice_number,
             patient=patient,
             patient_visit=patient_visit,
             invoice_date=invoice_date,
