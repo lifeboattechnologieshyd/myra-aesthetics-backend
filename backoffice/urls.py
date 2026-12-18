@@ -28,7 +28,8 @@ from backoffice.views.service import (
 
 from backoffice.views.invoice import (
     InvoiceListCreateAPIView,
-    InvoiceDetailAPIView
+    InvoiceDetailAPIView,
+    InvoicePaymentAPIView
 )
 
 from backoffice.views.reports import (
@@ -110,4 +111,5 @@ urlpatterns = [
     path("contact-enquiries/<uuid:enquiry_id>/",ContactEnquiryDetailAPIView.as_view()),
 
     path("patient-photos/<uuid:photo_id>/",PatientPhotoDeleteAPIView.as_view()),
+    path("invoices/<uuid:invoice_id>/payments/",InvoicePaymentAPIView.as_view()),
 ]

@@ -1,7 +1,7 @@
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from uuid import uuid4
 from django.db import connection, transaction
-from django.db.models import Max
+from django.db.models import Max, Sum
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -16,11 +16,24 @@ from rest_framework.permissions import IsAuthenticated
 from shared.utils.custom_response import CustomResponse
 
 from db.models import Patient, Service, Product, Invoice, InvoiceItem
+from db.models.invoice_payment import InvoicePayment
 from db.models.patient_visit import PatientVisit
 
 
 TWO_PLACES = Decimal("0.01")
 
+# CALCULATE PAID AMOUNT AND DUE BALANCE
+def invoice_payment_summary(invoice):
+
+    paid_amount = invoice.payments.aggregate(
+        total_paid=Sum("amount")
+    )["total_paid"] or Decimal("0.00")
+
+    paid_amount = money(paid_amount)
+
+    due_balance = money(invoice.total_amount - paid_amount)
+
+    return paid_amount, due_balance
 
 # COMMON DECIMAL VALIDATION
 def to_decimal(value):
@@ -197,9 +210,10 @@ def update_invoice_totals(invoice):
     invoice.save()
 
 
-
 # COMMON INVOICE RESPONSE
 def invoice_data(invoice, include_details=False):
+
+    paid_amount, due_balance = invoice_payment_summary(invoice)
 
     data = {
         "id": str(invoice.id),
@@ -225,6 +239,11 @@ def invoice_data(invoice, include_details=False):
         "gst_rate": str(invoice.gst_rate),
         "gst_amount": str(invoice.gst_amount),
         "total_amount": str(invoice.total_amount),
+
+        "paid_amount": str(paid_amount),
+        "due_balance": str(due_balance),
+        "payment_status": invoice.payment_status,
+
         "invoice_pdf": invoice.invoice_pdf,
     }
 
@@ -232,6 +251,17 @@ def invoice_data(invoice, include_details=False):
         data["items"] = [
             invoice_item_data(item)
             for item in invoice.items.all()
+        ]
+
+        data["payments"] = [
+            {
+                "id": str(payment.id),
+                "amount": str(payment.amount),
+                "payment_method": payment.payment_method,
+                "payment_date": payment.payment_date,
+                "reference_number": payment.reference_number
+            }
+            for payment in invoice.payments.all()
         ]
 
     return data
@@ -749,4 +779,135 @@ class InvoiceDetailAPIView(APIView):
                 invoice,
                 include_details=True
             )
+        )
+
+# ADD PAYMENT TO EXISTING INVOICE
+class InvoicePaymentAPIView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, invoice_id, format=None):
+
+        # Get existing invoice and lock it
+        invoice = Invoice.objects.select_for_update().filter(
+            id=invoice_id
+        ).first()
+
+        if not invoice:
+            return CustomResponse.error(
+                message="Invoice not found"
+            )
+
+        # Validate required fields
+        amount = request.data.get("amount")
+        payment_method = request.data.get("payment_method")
+
+        if amount is None or not payment_method:
+            return CustomResponse.error(
+                message="amount and payment_method are required"
+            )
+
+        # Validate payment amount
+        try:
+            amount = money(to_decimal(amount))
+
+            if amount <= 0:
+                raise ValueError(
+                    "Payment amount must be greater than zero"
+                )
+
+        except ValueError as error:
+            return CustomResponse.error(
+                message=str(error)
+            )
+
+        # Validate payment method
+        if payment_method not in InvoicePayment.PaymentMethod.values:
+            return CustomResponse.error(
+                message="Invalid payment_method"
+            )
+
+        # Calculate existing paid amount and due balance
+        paid_amount, due_balance = invoice_payment_summary(invoice)
+
+        # Prevent payment exceeding due balance
+        if amount > due_balance:
+            return CustomResponse.error(
+                message=f"Payment amount cannot exceed due balance of {due_balance}"
+            )
+
+        # Get payment date
+        payment_date = timezone.now()
+
+        if "payment_date" in request.data:
+
+            value = request.data.get("payment_date")
+
+            if not isinstance(value, str):
+                return CustomResponse.error(
+                    message="Invalid payment_date"
+                )
+
+            payment_date = parse_datetime(value)
+
+            if payment_date is None:
+                return CustomResponse.error(
+                    message="Invalid payment_date. Use ISO datetime format"
+                )
+
+            if timezone.is_naive(payment_date):
+                payment_date = timezone.make_aware(payment_date)
+
+        # Create payment record
+        payment = InvoicePayment(
+            invoice=invoice,
+            amount=amount,
+            payment_method=payment_method,
+            payment_date=payment_date,
+            reference_number=request.data.get("reference_number"),
+            created_by=request.user.username,
+            updated_by=request.user.username
+        )
+
+        try:
+            payment.full_clean()
+            payment.save()
+
+        except ValidationError as error:
+            return CustomResponse.error(
+                message="Payment validation failed",
+                errors=error.message_dict
+            )
+
+        # Calculate updated paid amount and due balance
+        paid_amount, due_balance = invoice_payment_summary(invoice)
+
+        # Update payment status
+        if due_balance == 0:
+            invoice.payment_status = Invoice.PaymentStatus.PAID
+        else:
+            invoice.payment_status = Invoice.PaymentStatus.PARTIALLY_PAID
+
+        # Clear previously generated invoice PDF
+        invoice.invoice_pdf = None
+
+        invoice.updated_by = request.user.username
+        invoice.save()
+
+        return CustomResponse.success(
+            message="Payment recorded successfully.",
+            data={
+                "invoice": invoice_data(
+                    invoice,
+                    include_details=True
+                ),
+                "payment": {
+                    "id": str(payment.id),
+                    "amount": str(payment.amount),
+                    "payment_method": payment.payment_method,
+                    "payment_date": payment.payment_date,
+                    "reference_number": payment.reference_number
+                }
+            }
         )

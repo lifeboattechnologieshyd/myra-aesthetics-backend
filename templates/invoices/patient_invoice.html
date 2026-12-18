@@ -242,10 +242,10 @@
             text-align: right;
         }
 
-        /* Bill Summary */
+                /* Bill and Payment Summary */
         .payment-summary-row {
             display: grid;
-            grid-template-columns: 1fr;
+            grid-template-columns: 1fr 1fr;
             gap: 16px;
             margin-top: 10px;
             page-break-inside: avoid;
@@ -253,17 +253,29 @@
 
         .summary-box {
             border: 1px solid #cbd5e1;
-            border-radius: 8px 8px 8px 8px;
+            border-radius: 8px;
             overflow: hidden;
             background: #ffffff;
-            position: relative;
-            z-index: 1;
-            float: right;
-            width: 50%;
+            width: 100%;
+        }
+
+        .summary-title {
+            padding: 8px 12px;
+            background: #faeac4;
+            border-bottom: 1px solid #d1d5db;
+            font-size: 12px;
+            font-weight: 800;
+            color: #1f2937;
+            text-transform: uppercase;
+        }
+
+        .summary-table {
+            width: 100%;
+            border-collapse: collapse;
         }
 
         .summary-table td {
-            padding: 6px 12px;
+            padding: 8px 12px;
             border: 1px solid #e5e7eb;
             font-size: 12px;
         }
@@ -280,6 +292,12 @@
             color: #111827;
             border-top: 1.5px solid #dfa32b;
             border-bottom: 1.5px solid #dfa32b;
+        }
+
+        .summary-table .due-row td {
+            background: #fff7e6;
+            font-weight: 800;
+            color: #92400e;
         }
 
         /* Amount in Words */
@@ -538,35 +556,80 @@
             </table>
         </section>
 
-        <!-- Bill Summary -->
+                <!-- Bill and Payment Summary -->
         <section class="payment-summary-row">
-            <div>
-                <div class="summary-box">
-                    <table class="summary-table">
-                        <tr>
-                            <td>Subtotal</td>
-                            <td class="right">₹{{ subtotal|floatformat:2 }}</td>
-                        </tr>
 
-                        <tr>
-                            <td>Tax{% if gst_rate %} ({{ gst_rate }}%){% endif %}</td>
-                            <td class="right">₹{{ gst_amount|floatformat:2 }}</td>
-                        </tr>
-
-                        {% if discount_amount and discount_amount > 0 %}
-                        <tr>
-                            <td>Discount</td>
-                            <td class="right">₹{{ discount_amount|floatformat:2 }}</td>
-                        </tr>
-                        {% endif %}
-
-                        <tr class="total-row">
-                            <td>TOTAL AMOUNT</td>
-                            <td class="right">₹{{ total_amount|floatformat:2 }}</td>
-                        </tr>
-                    </table>
+            <!-- Left: Bill Summary -->
+            <div class="summary-box">
+                <div class="summary-title">
+                    Bill Summary
                 </div>
+
+                <table class="summary-table">
+                    <tr>
+                        <td>Subtotal</td>
+                        <td class="right">
+                            ₹{{ subtotal|floatformat:2 }}
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td>
+                            Tax{% if gst_rate %} ({{ gst_rate }}%){% endif %}
+                        </td>
+                        <td class="right">
+                            ₹{{ gst_amount|floatformat:2 }}
+                        </td>
+                    </tr>
+
+                    {% if discount_amount and discount_amount > 0 %}
+                    <tr>
+                        <td>Discount</td>
+                        <td class="right">
+                            ₹{{ discount_amount|floatformat:2 }}
+                        </td>
+                    </tr>
+                    {% endif %}
+
+                    <tr class="total-row">
+                        <td>TOTAL AMOUNT</td>
+                        <td class="right">
+                            ₹{{ total_amount|floatformat:2 }}
+                        </td>
+                    </tr>
+                </table>
             </div>
+
+            <!-- Right: Payment Summary -->
+            <div class="summary-box">
+                <div class="summary-title">
+                    Payment Summary
+                </div>
+
+                <table class="summary-table">
+                    <tr>
+                        <td>Total Amount</td>
+                        <td class="right">
+                            ₹{{ total_amount|floatformat:2 }}
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td>Paid Amount</td>
+                        <td class="right">
+                            ₹{{ paid_amount|floatformat:2 }}
+                        </td>
+                    </tr>
+
+                    <tr class="due-row">
+                        <td>Due Amount</td>
+                        <td class="right">
+                            ₹{{ due_amount|floatformat:2 }}
+                        </td>
+                    </tr>
+                </table>
+            </div>
+
         </section>
 
         <!-- Amount in Words -->
