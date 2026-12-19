@@ -115,11 +115,23 @@ def generate_invoice_pdf(invoice_id):
             )
             .prefetch_related(
                 "items",
+                "payments",
             )
             .get(id=invoice_id)
         )
 
         invoice_items = list(invoice.items.all())
+        # --------------------------------------------------
+        # Calculate payment summary
+        # --------------------------------------------------
+        payments = list(invoice.payments.all())
+
+        paid_amount = sum(
+            (payment.amount for payment in payments),
+            Decimal("0.00"),
+        )
+
+        due_amount = invoice.total_amount - paid_amount
 
         invoice_datetime = get_local_datetime(
             invoice.invoice_date
@@ -205,6 +217,8 @@ def generate_invoice_pdf(invoice_id):
             "gst_rate": invoice.gst_rate,
             "gst_amount": invoice.gst_amount,
             "total_amount": invoice.total_amount,
+            "paid_amount": paid_amount,
+            "due_amount": due_amount,
             "amount_in_words": amount_in_words(
                 invoice.total_amount
             ),
